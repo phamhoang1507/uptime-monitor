@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service Status</title>
+<style>
+  :root { color-scheme: light dark; --ok:#1a7f37; --bad:#cf222e; --mut:#6e7781; --bd:#d0d7de; }
+  @media (prefers-color-scheme: dark) { :root { --ok:#3fb950; --bad:#f85149; --mut:#8b949e; --bd:#30363d; } }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  #banner { padding: 12px 16px; border-radius: 8px; border: 1px solid var(--bd); margin-bottom: 20px; font-weight: 600; }
+  #banner.operational { border-color: var(--ok); color: var(--ok); }
+  #banner.incident { border-color: var(--bad); color: var(--bad); }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--bd); }
+  .url { word-break: break-all; font-weight: 500; }
+  .badge { font-weight: 700; text-align: right; }
+  .UP { color: var(--ok); } .DOWN { color: var(--bad); } .UNKNOWN { color: var(--mut); }
+  .meta { color: var(--mut); font-size: 13px; }
+  svg { width: 120px; height: 28px; justify-self: end; }
+  polyline { fill: none; stroke: currentColor; stroke-width: 1.5; }
+  #foot { color: var(--mut); font-size: 12px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>Service Status</h1>
+<div id="banner">Loading…</div>
+<div id="list"></div>
+<div id="foot"></div>
+<script>
+  const API_BASE = (window.STATUS_API_BASE || "http://localhost:8000").replace(/\/$/, "");
+  const NS = "http://www.w3.org/2000/svg";
+  const BANNERS = {
+    operational: "All systems operational",
+    incident: "Some services are experiencing issues",
+    unknown: "No monitors configured yet",
+  };
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function spark(series, status) {
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 120 28");
+    svg.setAttribute("class", status);
+    const pts = series.map((v, i) => [i, v]).filter(([, v]) => v !== null);
+    if (pts.length < 2) return svg;
+    const max = Math.max(...pts.map(([, v]) => v), 1);
+    const step = 120 / Math.max(series.length - 1, 1);
+    const line = document.createElementNS(NS, "polyline");
+    line.setAttribute("points", pts.map(([i, v]) => `${(i * step).toFixed(1)},${(26 - (v / max) * 24).toFixed(1)}`).join(" "));
+    svg.appendChild(line);
+    return svg;
+  }
+
+  function render(data) {
+    const banner = document.getElementById("banner");
+    banner.className = data.overall;
+    banner.textContent = BANNERS[data.overall] || data.overall;
+
+    const list = document.getElementById("list");
+    list.replaceChildren();
+    for (const m of data.monitors) {
+      const row = el("div", "row");
+      row.append(el("div", "url", m.url), el("div", "badge " + m.status, m.status));
+      const uptime = m.uptime_pct === null ? "n/a" : m.uptime_pct.toFixed(2) + "% uptime";
+      const lat = m.last_latency_ms === null ? (m.last_error || "n/a") : m.last_latency_ms + " ms";
+      row.append(el("div", "meta", `${uptime} · ${lat}`), spark(m.latency_series, m.status));
+      list.appendChild(row);
+    }
+    document.getElementById("foot").textContent = "Updated " + new Date(data.generated_at * 1000).toLocaleTimeString();
+  }
+
+  async function refresh() {
+    try {
+      const resp = await fetch(API_BASE + "/status", { cache: "no-store" });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      render(await resp.json());
+    } catch (err) {
+      const banner = document.getElementById("banner");
+      banner.className = "";
+      banner.textContent = "Cannot reach status API";
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 30000);
+</script>
+</body>
+</html>

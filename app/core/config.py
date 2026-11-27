@@ -11,6 +11,20 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     redis_url: str = "redis://redis:6379/0"
 
+    # Health-check engine
+    check_tick_seconds: int = 5
+    max_concurrent_checks: int = 20
+    failure_threshold: int = 2
+    history_size: int = 100
+    allow_private_targets: bool = False
+
+    # API / status page
+    cors_origins: str = "*"
+
+    # Alerting (Telegram là tuỳ chọn; để trống thì chỉ log)
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:
