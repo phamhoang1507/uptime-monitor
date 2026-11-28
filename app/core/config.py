@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,21 +10,17 @@ class Settings(BaseSettings):
     app_name: str = "uptime-monitor"
     app_env: str = "dev"
     log_level: str = "INFO"
-    redis_url: str = "redis://redis:6379/0"
 
-    # Health-check engine
-    check_tick_seconds: int = 5
-    max_concurrent_checks: int = 20
-    failure_threshold: int = 2
-    history_size: int = 100
-    allow_private_targets: bool = False
+    # Bắt buộc: thiếu TABLE_NAME thì app không khởi động (fail sớm, không chạy nhầm).
+    table_name: str
+    aws_region: str = "ap-southeast-1"
 
-    # API / status page
     cors_origins: str = "*"
 
-    # Alerting (Telegram là tuỳ chọn; để trống thì chỉ log)
-    telegram_bot_token: str = ""
-    telegram_chat_id: str = ""
+    # Chặn số monitor để không vượt 5 RCU/5 WCU provisioned của bảng (Always Free 25/25).
+    max_monitors: int = Field(default=20, ge=1, le=100)
+    # Cache /status trong bộ nhớ: nhiều người xem status page cũng chỉ tốn 1 lần đọc DynamoDB / TTL.
+    status_cache_seconds: int = Field(default=20, ge=0, le=300)
 
 
 @lru_cache

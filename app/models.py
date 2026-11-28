@@ -26,17 +26,6 @@ class Monitor(BaseModel):
     created_at: datetime
 
 
-class AlertEvent(BaseModel):
-    monitor_id: str
-    url: str
-    status: str
-    previous_status: str | None
-    status_code: int | None
-    latency_ms: int | None
-    error: str | None
-    at: float
-
-
 class MonitorStatus(BaseModel):
     id: str
     url: str

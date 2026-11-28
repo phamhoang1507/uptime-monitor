@@ -10,6 +10,8 @@ __pycache__
 .env.*
 !.env.example
 infra
+lambdas
+scripts
 frontend
 tests
 docker-compose*.yml

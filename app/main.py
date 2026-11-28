@@ -2,13 +2,15 @@ import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
-from fastapi import FastAPI, HTTPException, status
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from redis.asyncio import Redis
-from redis.exceptions import RedisError
 
 from app.core.config import get_settings
+from app.db import Dynamo
+from app.repository import MonitorRepository
 from app.routers import monitors, status_page
+from app.status_service import StatusCache
 
 settings = get_settings()
 logging.basicConfig(
@@ -20,16 +22,18 @@ logger = logging.getLogger(settings.app_name)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
-    logger.info("started env=%s redis=%s", settings.app_env, settings.redis_url)
-    try:
-        yield
-    finally:
-        await app.state.redis.aclose()
-        logger.info("stopped")
+    db = Dynamo(settings.aws_region, settings.table_name)
+    app.state.db = db
+    app.state.repo = MonitorRepository(db, settings.max_monitors)
+    app.state.status_cache = StatusCache(settings.status_cache_seconds)
+    logger.info(
+        "started env=%s table=%s region=%s", settings.app_env, settings.table_name, settings.aws_region
+    )
+    yield
+    logger.info("stopped")
 
 
-app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
 app.include_router(monitors.router)
 app.include_router(status_page.router)
 app.add_middleware(
@@ -42,19 +46,20 @@ app.add_middleware(
 
 @app.get("/health", tags=["system"])
 async def health() -> dict[str, str]:
-    """Liveness: process còn sống. Không phụ thuộc Redis."""
+    """Liveness: process còn sống. Không phụ thuộc DynamoDB."""
     return {"status": "ok"}
 
 
 @app.get("/ready", tags=["system"])
-async def ready() -> dict[str, str]:
-    """Readiness: API + Redis sẵn sàng nhận traffic."""
+def ready(request: Request) -> dict[str, str]:
+    """Readiness: gọi được DynamoDB và bảng tồn tại (cần quyền dynamodb:DescribeTable)."""
+    db: Dynamo = request.app.state.db
     try:
-        await app.state.redis.ping()
-    except RedisError as exc:
-        logger.error("redis ping failed: %s", exc)
+        db.resource().meta.client.describe_table(TableName=db.table_name)
+    except (ClientError, BotoCoreError) as exc:
+        logger.error("dynamodb check failed: %s", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="redis unavailable",
+            detail="dynamodb unavailable",
         ) from exc
     return {"status": "ready"}

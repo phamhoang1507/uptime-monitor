@@ -21,3 +21,23 @@ output "alerts_dlq_arn" {
 output "sns_topic_arn" {
   value = aws_sns_topic.alerts.arn
 }
+
+output "checker_function_name" {
+  value = aws_lambda_function.checker.function_name
+}
+
+output "notifier_function_name" {
+  value = aws_lambda_function.notifier.function_name
+}
+
+output "checker_log_group" {
+  value = aws_cloudwatch_log_group.checker.name
+}
+
+output "notifier_log_group" {
+  value = aws_cloudwatch_log_group.notifier.name
+}
+
+output "schedule_name" {
+  value = aws_scheduler_schedule.checker.name
+}

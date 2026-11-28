@@ -10,5 +10,8 @@ venv/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+tfplan
+*.tfplan
+infra/terraform/stack/build/
 !infra/terraform/stack/envs/*.tfvars
 .DS_Store
